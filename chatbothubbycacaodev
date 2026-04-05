@@ -1,0 +1,133 @@
+-- [[ CACAO HUB V8 - OPENAI INTEGRATION ]]
+-- [[ NO CREDITS | NO LOCKS | BY CACAO DEV ]]
+
+local P = game:GetService("Players")
+local HS = game:GetService("HttpService")
+local UIS = game:GetService("UserInputService")
+local TS = game:GetService("TweenService")
+local RS = game:GetService("ReplicatedStorage")
+local lp = P.LocalPlayer
+
+local API_KEY = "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"
+
+-- GUI REPLICATION (Guerric Style)
+local sg = Instance.new("ScreenGui", lp.PlayerGui)
+local main = Instance.new("Frame", sg)
+main.Size = UDim2.new(0, 500, 0, 320)
+main.Position = UDim2.new(0.5, -250, 0.5, -160)
+main.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+main.BorderSizePixel = 0
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
+
+-- SIDEBAR
+local side = Instance.new("Frame", main)
+side.Size = UDim2.new(0, 130, 1, 0)
+side.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+Instance.new("UICorner", side)
+
+-- CONTENEDOR DE PÁGINAS
+local holder = Instance.new("Frame", main)
+holder.Size = UDim2.new(1, -140, 1, -40)
+holder.Position = UDim2.new(0, 135, 0, 35)
+holder.BackgroundTransparency = 1
+
+-- BOTÓN MINIMIZAR (El "-" de arriba)
+local minBtn = Instance.new("TextButton", main)
+minBtn.Size = UDim2.new(0, 30, 0, 30)
+minBtn.Position = UDim2.new(1, -65, 0, 2)
+minBtn.Text = "-"
+minBtn.TextColor3 = Color3.new(1, 1, 1)
+minBtn.BackgroundTransparency = 1
+minBtn.TextSize = 25
+
+-- LÓGICA DE INTELIGENCIA REAL (GPT-4)
+local isRunning = false
+local range = 20
+
+local function getChatGPT(user_msg, target_name)
+    local headers = {
+        ["Content-Type"] = "application/json",
+        ["Authorization"] = "Bearer " .. API_KEY
+    }
+    local data = {
+        model = "gpt-4",
+        messages = {
+            {role = "system", content = "Eres un jugador pro de Roblox llamado Joaquín. Responde de forma natural, un poco grosera pero sin que te banee el chat. Respuestas de máximo 15 palabras."},
+            {role = "user", content = "El jugador " .. target_name .. " dijo o esta cerca: " .. user_msg}
+        }
+    }
+    
+    local success, response = pcall(function()
+        return HS:PostAsync("https://api.openai.com/v1/chat/completions", HS:JSONEncode(data), Enum.HttpContentType.ApplicationJson, false, headers)
+    end)
+    
+    if success then
+        return HS:JSONDecode(response).choices[1].message.content
+    end
+    return "Que quieres pues?"
+end
+
+-- BYPASS DE CENSURA (Ofuscado)
+local function safeChat(txt)
+    local filtered = txt:gsub("ChatGPT", "IA"):gsub("OpenAI", "Cacao")
+    if game:GetService("TextChatService").ChatVersion == Enum.ChatVersion.TextChatService then
+        local c = game:GetService("TextChatService").TextChannels:FindFirstChild("RBXGeneral")
+        if c then c:SendAsync(filtered) end
+    else
+        RS.DefaultChatSystemChatEvents.SayMessageRequest:FireServer(filtered, "All")
+    end
+end
+
+-- SENTINEL PROXIMITY
+task.spawn(function()
+    while task.wait(4) do
+        if isRunning and lp.Character then
+            for _, p in pairs(P:GetPlayers()) do
+                if p ~= lp and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+                    local d = (lp.Character.HumanoidRootPart.Position - p.Character.HumanoidRootPart.Position).Magnitude
+                    if d <= range and (not _G.LastTalk or tick() - _G.LastTalk > 30) then
+                        _G.LastTalk = tick()
+                        local reply = getChatGPT("Esta cerca de mi", p.Name)
+                        safeChat("@" .. p.Name .. " " .. reply)
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- ACCIONES DEL HUB
+local runToggle = Instance.new("TextButton", holder)
+runToggle.Size = UDim2.new(1, 0, 0, 45)
+runToggle.Text = "RUNNING: OFF"
+runToggle.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+runToggle.TextColor3 = Color3.new(1, 0, 0)
+Instance.new("UICorner", runToggle)
+
+runToggle.MouseButton1Click:Connect(function()
+    isRunning = not isRunning
+    runToggle.Text = isRunning and "RUNNING: ON ✅" or "RUNNING: OFF"
+    runToggle.TextColor3 = isRunning and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
+end)
+
+-- MINIMIZAR
+local minimized = false
+minBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    holder.Visible = not minimized
+    side.Visible = not minimized
+    main:TweenSize(minimized and UDim2.new(0, 500, 0, 35) or UDim2.new(0, 500, 0, 320), "Out", "Quart", 0.3, true)
+end)
+
+-- DRAG SYSTEM (Para moverlo)
+local dragging, dStart, sPos
+main.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = true dStart = i.Position sPos = main.Position end
+end)
+UIS.InputChanged:Connect(function(i)
+    if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then
+        local del = i.Position - dStart
+        main.Position = UDim2.new(sPos.X.Scale, sPos.X.Offset + del.X, sPos.Y.Scale, sPos.Y.Offset + del.Y)
+    end
+end)
+UIS.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end end)
